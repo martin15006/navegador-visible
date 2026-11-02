@@ -25,8 +25,9 @@ license: MIT
 4. No cierres la ventana a mitad de tarea. Si se cerró, reabrí **con** `--headed`.
 5. Scripts contra la API: solo de complemento, avisando *"esto no se ve en la ventana"*.
 6. Una línea de narración antes de cada paso; botones de confirmación antes de lo irreversible.
-7. **Usá agent-browser 0.39.3 o más nuevo** (`agent-browser --version`). En las versiones viejas,
-   pasar su salida por un tubo (`| grep`, `$(…)`) dejaba el comando colgado hasta cerrar la ventana.
+7. **Usá agent-browser 0.41.1 o más nuevo** (`agent-browser --version`). Las viejas se colgaban al
+   pasar la salida por un tubo (`| grep`, `$(…)`) o con una pestaña trabada, y en Windows dejaban
+   daemons muertos.
 8. ¿Se colgó o dice `daemon may be busy or unresponsive`? No reintentes `open`, no cambies de
    `--session` y no cierres la ventana: seguí [Si se cuelga o da error](#si-se-cuelga-o-da-error).
 9. **No escribas contraseñas en la ventana, ni siquiera de usuarios de prueba.** Para entrar,
@@ -148,12 +149,29 @@ iniciada:
    {"cookies": [], "origins": [{"origin": "http://localhost:5173",
      "localStorage": [{"name": "token", "value": "<token>"}]}]}
    ```
-2. **Cargala en la ventana:** `agent-browser state load "$TEMP/sesion-coordinador.json"` y después
-   `agent-browser open <una página de la app>`. La sesión se aplica al abrir la página, venga la
-   ventana de donde venga.
+2. **Cargala en la ventana:** `agent-browser state load "$TEMP/sesion-coordinador.json"` y **después
+   siempre** `agent-browser open <una página de la app>`. `state load` lleva la ventana a la raíz del
+   sitio, y la sesión recién se ve al abrir la página, venga la ventana de donde venga.
+   - Si responde `⚠ Skipped storage for <origin>`, no se cargó nada: el `origin` del archivo no es
+     el de la app (otro puerto, o `localhost` contra `127.0.0.1`), y la ventana puede quedar en una
+     página de error. Corregí el `origin` y repetí los dos comandos.
 3. **Para cambiar de rol:** cerrá la sesión con el botón de la app (así se borra lo que la app
    guardó del usuario anterior, como la empresa elegida), cargá el archivo del otro rol y abrí la
    página.
+
+**Para ver solo lo que muestra cada rol, sin cuenta ni sesión:** si la app le pregunta el rol al
+backend (por ejemplo `GET /api/me`), simulá esa respuesta. Mirá en el código qué campos espera:
+
+```bash
+agent-browser network route "http://localhost:3000/api/me" --body '{"rol":"coordinador","nombre":"TST Coordinador"}' --allow-origin http://localhost:5173
+agent-browser reload
+```
+
+- `--allow-origin` lleva el origen **de la app**, y hace falta cuando el backend está en otro puerto:
+  sin él, el navegador bloquea la respuesta simulada (`Failed to fetch`).
+- Sirve para revisar menús y pantallas por rol. Los permisos de verdad se prueban contra el backend
+  real (por API, avisando que no se ve en la ventana).
+- Al terminar, `agent-browser network unroute`.
 
 Cuidados:
 
@@ -177,8 +195,7 @@ Cuidados:
   usar refs.
 - **Un click que da error porque el elemento está oculto o fuera de la vista** (por ejemplo, un
   botón al final de un modal con scroll): llevalo a la vista con
-  `agent-browser scrollintoview <selector>` y volvé a hacer click. Hasta la 0.39.1 ese click decía ✓
-  sin llegar.
+  `agent-browser scrollintoview <selector>` y volvé a hacer click.
 - **`wait --text` busca el texto como se ve**, no como está en el HTML. Si el CSS lo pone en
   mayúsculas (`text-transform`), esperá `"ELIMINAR LA EMPRESA"`, no `"Eliminar la empresa"`.
 - **Campos de fecha (`<input type="date">`).** `fill` y `keyboard type` no escriben nada, y `click`
@@ -195,11 +212,12 @@ Cuidados:
 
 ## Si se cuelga o da error
 
-agent-browser tiene dos problemas que siguen en la 0.39.3:
+Lo que todavía puede pasar con agent-browser 0.41.1:
 
 | Qué pasa | Por qué | Qué hacer |
 |---|---|---|
-| A mitad de la prueba la página queda en `about:blank` y se perdió la sesión. A veces la salida dice `[agent-browser] launched browser` | Antes de cada comando, agent-browser le da a Chrome **3 segundos** para contestar. Si la PC está cargada (poca RAM libre, un build o tests pesados corriendo) y tarda más, lo da por muerto y abre otro Chrome en blanco. Hasta la 0.38.1 también pasaba cuando Chrome se trababa con su propio log lleno, en sesiones largas; eso se arregló en la 0.38.2. **No es culpa del último comando**: le pasa a cualquiera, `wait` incluido | Volvé a abrir la página y a cargar la sesión, **una** vez, y avisale a Martín que la ventana se reinició. Si vuelve a pasar, bajá la carga: no corras builds, tests pesados ni instalaciones mientras usás la ventana, y apagá servidores y ventanas que no uses. |
+| A mitad de la prueba la página queda en `about:blank` y se perdió la sesión. A veces la salida dice `[agent-browser] launched browser` | Antes de cada comando, agent-browser le da a Chrome **3 segundos** para contestar. Si la PC está cargada (poca RAM libre, un build o tests pesados corriendo) y tarda más, lo da por muerto y abre otro Chrome en blanco. **No es culpa del último comando**: le pasa a cualquiera, `wait` incluido | Volvé a abrir la página y a cargar la sesión, **una** vez, y avisale a Martín que la ventana se reinició. Si vuelve a pasar, bajá la carga: no corras builds, tests pesados ni instalaciones mientras usás la ventana, y apagá servidores y ventanas que no uses. |
+| Un comando responde `page_wedged`, o un aviso (`warning`) dice que la pestaña se reemplazó por una en blanco | La página dejó de responder: casi siempre un script de **la app** en bucle o algo muy pesado. A la segunda vez seguida, agent-browser cambia la pestaña por una en blanco | Volvé a abrir la página (y la sesión) **una** vez. Si se traba otra vez en el mismo paso, es un hallazgo de la prueba, no un problema de la herramienta: contale a Martín qué estabas haciendo cuando se trabó. |
 | `set viewport` responde `EOF while parsing … daemon may be busy or unresponsive` | La ventana está maximizada | Comprobá el tamaño con `agent-browser eval "innerWidth+'x'+innerHeight"`. Casi siempre se aplicó igual y seguís. Si no, pedile a Martín que la desmaximice, repetí `set viewport` **una** vez y comprobá de nuevo. Si sigue sin aplicarse, frená y contale. |
 
 Para una salida larga, filtrala directo: `agent-browser snapshot -i | grep -n "Crear vehículo"`.
@@ -250,7 +268,9 @@ agent-browser back                    # volver atrás
 agent-browser wait --load networkidle # esperar a que cargue
 agent-browser wait --text "Listo"     # esperar un texto (en vez de sleep)
 agent-browser eval "<js>"             # comprobar estado
-agent-browser state load "$TEMP/sesion-rol.json"  # entrar como un usuario de prueba
+agent-browser state load "$TEMP/sesion-rol.json"  # entrar como un usuario de prueba (y después open)
+agent-browser network route "<url-api>" --body '<json>' --allow-origin <origen-app>  # simular la API
+agent-browser network unroute         # sacar las simulaciones
 agent-browser screenshot "$TEMP/paso.png"         # captura fuera del proyecto (no al chat)
 agent-browser session list            # qué sesiones hay abiertas
 agent-browser close                   # cerrar al final (close --all si quedaron varias)

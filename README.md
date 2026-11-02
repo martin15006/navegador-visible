@@ -28,13 +28,14 @@ npm i -g agent-browser
 
 - Node.js y npm.
 - Google Chrome instalado (agent-browser usa tu Chrome del sistema).
-- Probada con agent-browser **0.39.3**. Si tenés una versión vieja: `npm i -g agent-browser@latest`.
+- Probada con agent-browser **0.41.1**. Si tenés una versión vieja: `npm i -g agent-browser@latest`.
 
 ### ⚠️ Problemas de agent-browser que la skill esquiva
 
 | Problema | Qué hace la skill |
 |---|---|
-| Hasta la 0.39.2, en Windows, pasar la salida del primer comando por un tubo (`\| tail`, `$(…)`) lo dejaba colgado ([#1407](https://github.com/vercel-labs/agent-browser/issues/1407), arreglado en la 0.39.3) | Pide la 0.39.3 o más nueva |
+| Hasta la 0.39.2, en Windows, pasar la salida del primer comando por un tubo (`\| tail`, `$(…)`) lo dejaba colgado ([#1407](https://github.com/vercel-labs/agent-browser/issues/1407), arreglado en la 0.39.3) | Pide la 0.41.1 o más nueva, que además arregla las pestañas trabadas y los daemons muertos en Windows |
+| Si la página de la app deja de responder (un script en bucle), agent-browser contesta `page_wedged` y a la segunda la cambia por una pestaña en blanco | Reabre una sola vez y, si se repite, lo reporta como posible bug de la app |
 | Si la PC está cargada y Chrome tarda más de 3 s en contestar, agent-browser abre otro en blanco y se pierde la sesión | Reabre una sola vez y pide bajar la carga, en vez de reintentar en bucle |
 | Con la ventana maximizada, `set viewport` responde `EOF … daemon may be busy` aunque el tamaño se aplica ([#1981](https://github.com/vercel-labs/agent-browser/issues/1981)) | Comprueba el tamaño con `eval` en vez de reintentar |
 
