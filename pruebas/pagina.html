@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Banco de pruebas de navegador-visible</title>
+<style>
+  body { font: 16px/1.5 "Segoe UI", sans-serif; margin: 0; padding: 24px; background: #dfe7e4; color: #22302b; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  fieldset { border: 1px solid #b9c2b8; margin: 0 0 16px; padding: 12px 16px; background: #fff; }
+  button, input, select { font: inherit; padding: 6px 10px; }
+  #mayusculas { text-transform: uppercase; }
+  #lejos { margin-top: 2400px; }
+  dialog { width: 320px; height: 220px; overflow: auto; }
+  dialog p { height: 900px; }
+</style>
+</head>
+<body>
+<h1>Banco de pruebas de navegador-visible</h1>
+
+<fieldset><legend>Sesión y API simulada</legend>
+  <p>Token: <b id="token">ninguno</b> · Rol: <b id="rol">…</b></p>
+</fieldset>
+
+<fieldset><legend>Aviso que se va solo</legend>
+  <button id="guardar">Guardar</button> <span id="aviso"></span>
+  <p id="mayusculas">Eliminar la empresa</p>
+</fieldset>
+
+<fieldset><legend>Campos</legend>
+  <input id="nombre" aria-label="Nombre">
+  <input id="fijo" aria-label="Fijo" value="no se toca" readonly>
+  <input id="fecha" type="date" aria-label="Fecha">
+  <select id="ciudad" aria-label="Ciudad"><option>Bogotá</option><option>Cúcuta</option></select>
+</fieldset>
+
+<fieldset><legend>Diálogos del navegador</legend>
+  <button id="alerta">Alerta</button>
+  <button id="borrar">Borrar</button>
+  <span id="respuesta">sin respuesta</span>
+</fieldset>
+
+<fieldset><legend>Página trabada</legend>
+  <button id="trabar5">Trabar 5 segundos</button>
+  <button id="trabar">Trabar para siempre</button>
+</fieldset>
+
+<button id="abrir">Abrir ventana con scroll</button>
+<dialog id="modal"><p>Bajá hasta el final.</p><button id="final">Aceptar al final</button></dialog>
+
+<button id="lejos">Botón lejos</button> <span id="tocado"></span>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const api = new URLSearchParams(location.search).get('api');
+  $('token').textContent = localStorage.getItem('token') || 'ninguno';
+  if (api) fetch(api + '/api/me').then((r) => r.json()).then((d) => { $('rol').textContent = d.rol; }, (e) => { $('rol').textContent = 'error: ' + e.message; });
+
+  $('guardar').onclick = () => {
+    setTimeout(() => { $('aviso').textContent = 'Guardado con éxito'; }, 600);
+    setTimeout(() => { $('aviso').textContent = ''; }, 3600);
+  };
+  $('alerta').onclick = () => { alert('Aviso de prueba'); };
+  $('borrar').onclick = () => { $('respuesta').textContent = confirm('¿Borrar el registro?') ? 'aceptado' : 'cancelado'; };
+  $('trabar5').onclick = () => { const fin = Date.now() + 5000; while (Date.now() < fin); };
+  $('trabar').onclick = () => { for (;;); };
+  $('abrir').onclick = () => $('modal').showModal();
+  $('final').onclick = () => { $('modal').close(); $('respuesta').textContent = 'modal aceptado'; };
+  $('lejos').onclick = () => { $('tocado').textContent = 'tocado'; };
+</script>
+</body>
+</html>

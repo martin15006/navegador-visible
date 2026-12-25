@@ -28,13 +28,15 @@ npm i -g agent-browser
 
 - Node.js y npm.
 - Google Chrome instalado (agent-browser usa tu Chrome del sistema).
-- Probada con agent-browser **0.41.1**. Si tenés una versión vieja: `npm i -g agent-browser@latest`.
+- Probada con agent-browser **0.45.1**. Si tenés una versión vieja: `npm i -g agent-browser@latest`.
 
 ### ⚠️ Problemas de agent-browser que la skill esquiva
 
 | Problema | Qué hace la skill |
 |---|---|
-| Hasta la 0.39.2, en Windows, pasar la salida del primer comando por un tubo (`\| tail`, `$(…)`) lo dejaba colgado ([#1407](https://github.com/vercel-labs/agent-browser/issues/1407), arreglado en la 0.39.3) | Pide la 0.41.1 o más nueva, que además arregla las pestañas trabadas y los daemons muertos en Windows |
+| Hasta la 0.39.2, en Windows, pasar la salida del primer comando por un tubo (`\| tail`, `$(…)`) lo dejaba colgado ([#1407](https://github.com/vercel-labs/agent-browser/issues/1407), arreglado en la 0.39.3) | Pide la 0.45.1 o más nueva |
+| Un `alert()` o un `confirm()` de la app frena la página, y los comandos siguientes se cuelgan 30 s o más sin decir por qué | Abre con `--no-auto-dialog`, que avisa del diálogo al instante, y lo contesta antes de seguir. Si es un "¿Borrar?", primero te pregunta |
+| Cortar un comando a la mitad no lo cancela: agent-browser lo sigue haciendo y los siguientes hacen fila | Deja que cada comando termine solo |
 | Si la página de la app deja de responder (un script en bucle), agent-browser contesta `page_wedged` y a la segunda la cambia por una pestaña en blanco | Reabre una sola vez y, si se repite, lo reporta como posible bug de la app |
 | Si la PC está cargada y Chrome tarda más de 3 s en contestar, agent-browser abre otro en blanco y se pierde la sesión | Reabre una sola vez y pide bajar la carga, en vez de reintentar en bucle |
 | Con la ventana maximizada, `set viewport` responde `EOF … daemon may be busy` aunque el tamaño se aplica ([#1981](https://github.com/vercel-labs/agent-browser/issues/1981)) | Comprueba el tamaño con `eval` en vez de reintentar |
@@ -57,6 +59,16 @@ No hace falta nombrar la skill: se activa sola cuando pedís algo de navegador y
 > *"Buscá 'tal canción' en YouTube y reproducila, quiero verlo paso a paso."*
 
 La skill abrirá una ventana real, irá narrando cada paso (abrir, buscar, escribir, click), verificará que el video esté sonando, y solo te frenará con un botón si hubiera algo irreversible.
+
+## 🔬 ¿Cómo sé que sigue funcionando?
+
+`pruebas/probar.mjs` abre una ventana real y comprueba una por una las cosas que la skill da por ciertas (cómo se carga una sesión, qué pasa con un diálogo abierto o con una página trabada…). Corrélo cada vez que actualices agent-browser:
+
+```bash
+node pruebas/probar.mjs
+```
+
+Si dice `CAMBIO` en algún renglón, agent-browser cambió ahí y hay que revisar esa parte de la skill. También se le puede pedir solo un grupo: `node pruebas/probar.mjs dialogos fecha`.
 
 ## 🧩 ¿Cómo funciona por dentro?
 

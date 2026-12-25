@@ -10,7 +10,7 @@ description: >-
   Playwright para todo lo que tenga pantalla, porque esos corren donde el usuario no mira. Una vez
   abierta la ventana, toda la tarea de UI sigue en ella hasta el final. Pide confirmación con
   botones antes de lo irreversible. También cuando agent-browser se cuelga, no vuelve o responde
-  "daemon may be busy or unresponsive".
+  "daemon may be busy or unresponsive", "page_wedged" o "dialog is blocking the page".
 license: MIT
 ---
 
@@ -18,19 +18,21 @@ license: MIT
 
 ## Lo esencial (si solo leés esto, alcanza)
 
-1. Primer comando: `agent-browser --headed open <url>`. Sin `--headed` la ventana no aparece.
+1. Primer comando: `agent-browser --headed --no-auto-dialog open <url>`. Sin `--headed` la ventana no
+   aparece; sin `--no-auto-dialog`, un `alert()` de la app cuelga la prueba sin decir por qué.
 2. **Toda** la prueba de UI de la tarea va por esa ventana. Nada de Playwright MCP, panel Browser,
    Claude Preview ni capturas por detrás.
 3. ¿Editaste código? `agent-browser reload`, así la ventana muestra la versión nueva.
-4. No cierres la ventana a mitad de tarea. Si se cerró, reabrí **con** `--headed`.
+4. No cierres la ventana a mitad de tarea. Si se cerró, reabrí con las mismas dos opciones.
 5. Scripts contra la API: solo de complemento, avisando *"esto no se ve en la ventana"*.
 6. Una línea de narración antes de cada paso; botones de confirmación antes de lo irreversible.
-7. **Usá agent-browser 0.41.1 o más nuevo** (`agent-browser --version`). Las viejas se colgaban al
-   pasar la salida por un tubo (`| grep`, `$(…)`) o con una pestaña trabada, y en Windows dejaban
-   daemons muertos.
-8. ¿Se colgó o dice `daemon may be busy or unresponsive`? No reintentes `open`, no cambies de
-   `--session` y no cierres la ventana: seguí [Si se cuelga o da error](#si-se-cuelga-o-da-error).
-9. **No escribas contraseñas en la ventana, ni siquiera de usuarios de prueba.** Para entrar,
+7. **Usá agent-browser 0.45.1 o más nuevo** (`agent-browser --version`).
+8. ¿Un comando avisa `A JavaScript … dialog is blocking the page`? El siguiente es
+   `agent-browser dialog accept` o `dialog dismiss`, ningún otro: ver
+   [Diálogos del navegador](#diálogos-del-navegador-alert-confirm-cambios-sin-guardar).
+9. ¿Se colgó? Dejá que el comando termine solo (hasta un minuto). No lo cortes, no reintentes `open`, no
+   cambies de `--session`: seguí [Si se cuelga o da error](#si-se-cuelga-o-da-error).
+10. **No escribas contraseñas en la ventana, ni siquiera de usuarios de prueba.** Para entrar,
    cargá una sesión: [Entrar como un usuario de prueba](#entrar-como-un-usuario-de-prueba).
 
 ## Por qué existe
@@ -49,14 +51,14 @@ La ventana es la única pantalla que el usuario mira. Por eso todo lo visible pa
 ## Regla 1: ventana real desde el primer comando
 
 ```bash
-agent-browser --headed open http://localhost:3000
+agent-browser --headed --no-auto-dialog open http://localhost:3000
 ```
 
 - agent-browser abre el navegador **oculto** por defecto. `--headed` es lo que hace aparecer la ventana.
-- Mientras la ventana siga abierta, los comandos siguientes la reutilizan aunque no lleven
-  `--headed` (verificado).
+- Mientras la ventana siga abierta, los comandos siguientes la reutilizan aunque no lleven esas
+  opciones.
 - Si la cerraste, se cayó o reiniciaste agent-browser, el próximo `open` sin `--headed` arranca un
-  navegador **invisible**. Siempre reabrí con `--headed`.
+  navegador **invisible**. Siempre reabrí con las dos opciones.
 - Avisale que se abrió. Si no la ve, seguramente quedó detrás de la app de Claude (Alt+Tab).
 
 ## Regla 2: una sola ventana para toda la tarea
@@ -65,7 +67,8 @@ Una vez abierta, **cada paso de UI** va por agent-browser en esa ventana: navega
 llenar, comprobar lo que hay en pantalla.
 
 No cambies a `mcp__plugin_playwright_playwright__*`, `mcp__Claude_Browser__*` ni
-`mcp__Claude_Preview__*` a mitad de camino. Todo lo que hacen tiene equivalente acá:
+`mcp__Claude_Preview__*` a mitad de camino, **aunque otra skill lo pida**: impeccable, por ejemplo,
+dice de revisar la página con `browser_*` o `impeccable shot`. Todo eso tiene equivalente acá:
 
 | Si ibas a usar… | En esta skill |
 |---|---|
@@ -74,7 +77,7 @@ No cambies a `mcp__plugin_playwright_playwright__*`, `mcp__Claude_Browser__*` ni
 | `browser_type`, `browser_fill_form`, `form_input` | `agent-browser fill @eN "texto"` |
 | `browser_snapshot`, `read_page` | `agent-browser snapshot -i` |
 | `browser_evaluate`, `javascript_tool` | `agent-browser eval "<js>"` |
-| `browser_take_screenshot` | `agent-browser screenshot "$TEMP/paso.png"` (fuera del proyecto, no al chat) |
+| `browser_take_screenshot`, `impeccable shot` | `agent-browser screenshot "$TEMP/paso.png"` (fuera del proyecto, no al chat) |
 | Mirar un archivo suelto (un SVG, un HTML de prueba) | `agent-browser open "file:///C:/ruta/icono.svg"`, en la misma ventana |
 | `browser_resize`, `resize_window` | `agent-browser set viewport <ancho> <alto>` (ej. 390 844 para móvil). Con la ventana maximizada da error aunque funcione: ver [Si se cuelga o da error](#si-se-cuelga-o-da-error) |
 
@@ -110,8 +113,8 @@ Si el éxito no se ve obvio, comprobalo en vez de suponerlo:
 - **Esperá con `wait`, no con `sleep`:** `sleep` adivina el tiempo y `wait` espera lo que tiene que
   aparecer (`wait 2000` también es adivinar). Si el aviso se va solo a los pocos segundos, poné el
   click y la espera en el mismo comando:
-  `agent-browser click @e12 && agent-browser wait --text "Guardado"`. `wait` corta a los 25 s: si
-  corta, lo que esperabas no pasó, y eso es un resultado.
+  `agent-browser click @e12 && agent-browser wait --text "Guardado"`. `wait` corta solo a los 25 s
+  (`--timeout 5000` para menos): si corta, lo que esperabas no pasó, y eso es un resultado.
 - Video o audio sonando:
   ```bash
   agent-browser eval "(() => { const v = document.querySelector('video'); return v ? JSON.stringify({paused:v.paused, muted:v.muted, t:Math.round(v.currentTime)}) : 'no-video'; })()"
@@ -127,6 +130,10 @@ Enviar un formulario real, comprar, borrar, mandar un mensaje, pagar, aceptar t�
 2. Preguntá con **AskUserQuestion**: *"Voy a enviar este formulario con estos datos. ¿Le doy?"*,
    opciones **Sí / No**. Si no tenés esa herramienta, hacé la pregunta en texto y frená.
 3. No avances hasta que elija. Si dice que no, preguntá qué cambiar.
+
+Si la app pregunta con un `confirm()` ("¿Borrar el registro?"), el momento irreversible es
+`dialog accept`: preguntale antes. Mientras tanto el diálogo puede quedar abierto; si dice que no,
+`dialog dismiss`.
 
 Navegar, leer, escribir en un campo sin enviar o reproducir un video no necesitan confirmación.
 Guardar datos de un usuario de prueba en una base local tampoco. En la base de producción, sí.
@@ -191,17 +198,15 @@ Cuidados:
   resolvelo primero y avisá que lo hiciste.
 - **Autoplay muteado.** Si la comprobación da `paused:true` o `muted:true`, dale play o desmuteá y
   volvé a comprobar.
-- **Refs viejos.** Los `@eN` se renumeran cuando la página cambia. `snapshot -i` de nuevo antes de
-  usar refs.
-- **Un click que da error porque el elemento está oculto o fuera de la vista** (por ejemplo, un
-  botón al final de un modal con scroll): llevalo a la vista con
-  `agent-browser scrollintoview <selector>` y volvé a hacer click.
+- **Refs viejos.** Los `@eN` cambian cuando cambia la página, y después de una carga dan
+  `Unknown ref`. `snapshot -i` de nuevo antes de usarlos.
+- **`fill`, `select` y `check` dicen por qué no pudieron** (`read_only`, `disabled`,
+  `option_not_found` con las opciones que hay). Si la app debía dejar escribir ahí, es un hallazgo.
 - **`wait --text` busca el texto como se ve**, no como está en el HTML. Si el CSS lo pone en
   mayúsculas (`text-transform`), esperá `"ELIMINAR LA EMPRESA"`, no `"Eliminar la empresa"`.
-- **Campos de fecha (`<input type="date">`).** `fill` y `keyboard type` no escriben nada, y `click`
-  abre el calendario, que se queda con las teclas. Lo que funciona: `agent-browser focus "#fecha"` y
-  después un `press` por dígito, en el orden que muestra el campo (en Colombia, día/mes/año:
-  `press 2`, `press 3`, `press 0`, `press 9`…). Comprobalo con `eval` del `value`.
+- **Campos de fecha (`<input type="date">`).** `agent-browser fill "#fecha" 2026-09-23`, siempre
+  AAAA-MM-DD aunque el campo muestre día/mes/año. No le hagas `click`: abre el calendario, que se
+  queda con las teclas.
 - **Git Bash cambia los argumentos que empiezan con `/`.** `/admin/usuarios` llega como
   `C:/Program Files/Git/admin/usuarios`, y lo mismo le pasa a un `eval` o un `wait --fn` que
   empieza con una regex `/…/`. Usá la URL completa y empezá los comandos con
@@ -210,18 +215,31 @@ Cuidados:
   pedile que inicie sesión él en la ventana, o que use su navegador normal. Google además suele
   bloquear los logins en ventanas automatizadas.
 
+## Diálogos del navegador (`alert`, `confirm`, cambios sin guardar)
+
+Un diálogo frena la página entera. Con la ventana abierta con `--no-auto-dialog`, el comando que lo
+abrió avisa: `⚠ A JavaScript confirm dialog is blocking the page: "¿Borrar el registro?"`.
+
+1. Lo próximo es contestarlo: `dialog accept`, `dialog dismiss` o, si pide un texto,
+   `dialog accept "Ñandú"`. Si es un `confirm` que borra o envía, antes va la Regla 6.
+2. Cualquier otro comando en el medio falla o se cuelga: `get` tarda 31 s en rendirse.
+3. **Página con cambios sin guardar** ("¿Salir del sitio?"): `reload` y `open` se traban un minuto
+   en ese aviso. Guardá el formulario antes de recargar. Si ya se trabó, dejá que termine y corré
+   `dialog accept`: sale sin guardar.
+
 ## Si se cuelga o da error
 
-Lo que todavía puede pasar con agent-browser 0.41.1:
+Lo que todavía puede pasar con agent-browser 0.45.1:
 
 | Qué pasa | Por qué | Qué hacer |
 |---|---|---|
 | A mitad de la prueba la página queda en `about:blank` y se perdió la sesión. A veces la salida dice `[agent-browser] launched browser` | Antes de cada comando, agent-browser le da a Chrome **3 segundos** para contestar. Si la PC está cargada (poca RAM libre, un build o tests pesados corriendo) y tarda más, lo da por muerto y abre otro Chrome en blanco. **No es culpa del último comando**: le pasa a cualquiera, `wait` incluido | Volvé a abrir la página y a cargar la sesión, **una** vez, y avisale a Martín que la ventana se reinició. Si vuelve a pasar, bajá la carga: no corras builds, tests pesados ni instalaciones mientras usás la ventana, y apagá servidores y ventanas que no uses. |
-| Un comando responde `page_wedged`, o un aviso (`warning`) dice que la pestaña se reemplazó por una en blanco | La página dejó de responder: casi siempre un script de **la app** en bucle o algo muy pesado. A la segunda vez seguida, agent-browser cambia la pestaña por una en blanco | Volvé a abrir la página (y la sesión) **una** vez. Si se traba otra vez en el mismo paso, es un hallazgo de la prueba, no un problema de la herramienta: contale a Martín qué estabas haciendo cuando se trabó. |
-| `set viewport` responde `EOF while parsing … daemon may be busy or unresponsive` | La ventana está maximizada | Comprobá el tamaño con `agent-browser eval "innerWidth+'x'+innerHeight"`. Casi siempre se aplicó igual y seguís. Si no, pedile a Martín que la desmaximice, repetí `set viewport` **una** vez y comprobá de nuevo. Si sigue sin aplicarse, frená y contale. |
+| Un comando tarda 33 s y responde `page_wedged` | La página dejó de responder: un diálogo abierto que no viste, o un script de **la app** en bucle o muy pesado. A la segunda vez seguida, agent-browser cambia la pestaña por una en blanco | Primero `agent-browser dialog accept`: si era un diálogo, se destraba ahí. Si no, volvé a abrir la página (y la sesión) **una** vez. Si se traba otra vez en el mismo paso, es un hallazgo de la prueba, no un problema de la herramienta: contale a Martín qué estabas haciendo cuando se trabó. |
+| `set viewport` responde `EOF while parsing … no response came back` | La ventana está maximizada | Comprobá el tamaño con `agent-browser eval "innerWidth+'x'+innerHeight"`. Casi siempre se aplicó igual y seguís. Si no, pedile a Martín que la desmaximice, repetí `set viewport` **una** vez y comprobá de nuevo. Si sigue sin aplicarse, frená y contale. |
+
+| Un comando tarda 60 s y dice `os error 10060`, o se cuelgan todos | Hace fila detrás de otro que todavía no terminó, casi siempre uno que cortaste (`timeout 9 agent-browser …`). Cortarlo no lo cancela: agent-browser lo sigue haciendo | Esperá un minuto y seguí. **No uses `timeout` ni un límite corto en Bash**: todos los comandos se rinden solos. |
 
 Para una salida larga, filtrala directo: `agent-browser snapshot -i | grep -n "Crear vehículo"`.
-Para que un comando no espere de más, usá el timeout de la herramienta Bash.
 
 **Si ni `agent-browser get url` responde** (recién ahí se cierra la ventana):
 
@@ -230,7 +248,7 @@ Para que un comando no espere de más, usá el timeout de la herramienta Bash.
    (`fork: Resource temporarily unavailable`).
 2. `agent-browser session list` para ver qué quedó abierto.
 3. Avisale a Martín que vas a cerrar la ventana, corré `agent-browser close --all` y reabrí
-   **una sola vez** con `--headed`, en la última URL que viste. Antes de repetir la acción que
+   **una sola vez** con las dos opciones, en la última URL que viste. Antes de repetir la acción que
    falló, mirá si llegó a hacerse (un click puede haber pasado aunque dio error).
 4. Si sigue fallando, frená y contale a Martín el error tal cual.
 
@@ -244,7 +262,7 @@ conversación. Una sola, si hace falta desambiguar algo o si el usuario la pide,
 ## Ciclo de trabajo
 
 ```
-1. agent-browser --headed open <url>     → aparece la ventana (avisale)
+1. agent-browser --headed --no-auto-dialog open <url>   → aparece la ventana (avisale)
 2. agent-browser snapshot -i             → leés la página como texto; cookies si hay
 3. narración de una línea
 4. agent-browser click / fill / press    → la acción pasa en la ventana
@@ -258,11 +276,12 @@ conversación. Una sola, si hace falta desambiguar algo o si el usuario la pide,
 ## Chuleta
 
 ```bash
-agent-browser --headed open <url>     # abrir (siempre con --headed)
+agent-browser --headed --no-auto-dialog open <url>  # abrir (siempre con las dos opciones)
 agent-browser snapshot -i             # leer la página como texto
 agent-browser click @e3               # click
 agent-browser fill @e2 "texto"        # borrar y escribir
 agent-browser press Enter             # tecla
+agent-browser dialog accept           # contestar un alert/confirm (o dialog dismiss)
 agent-browser reload                  # recargar después de editar código
 agent-browser back                    # volver atrás
 agent-browser wait --load networkidle # esperar a que cargue
@@ -293,7 +312,7 @@ se probó y qué dio.
 ```
 (servidor corriendo en :3000; node scripts/sesion-prueba.mjs admin ya dejó $TEMP/sesion-admin.json)
 1. "Abro tu app en una ventana para que la veas."
-   agent-browser --headed open http://localhost:3000/login
+   agent-browser --headed --no-auto-dialog open http://localhost:3000/login
 2. "Entro como el administrador de prueba."
    agent-browser state load "$TEMP/sesion-admin.json"
    agent-browser open http://localhost:3000/dashboard
