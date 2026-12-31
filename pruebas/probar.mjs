@@ -7,7 +7,7 @@
 
   CÓMO SE USA
     node "C:\Users\Usuario\Desktop\navegador-visible\pruebas\probar.mjs"
-    node "C:\Users\Usuario\Desktop\navegador-visible\pruebas\probar.mjs" fecha dialogos    (solo esos grupos)
+    node "C:\Users\Usuario\Desktop\navegador-visible\pruebas\probar.mjs" personajes dialogos    (solo esos grupos)
     Los grupos tardan: conviene correr dos o tres a la vez, cada uno en su terminal (cada uno abre su ventana).
     Correrlo cada vez que se actualiza agent-browser, ANTES de tocar la skill.
 
@@ -23,6 +23,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crearTurnos } from './turnos.mjs';
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const SESION = 'prueba-nv-' + process.pid; // sesión propia: no toca la ventana que esté usando otro chat
@@ -33,10 +34,10 @@ const exe = join(execSync('npm root -g').toString().trim(), 'agent-browser', 'bi
 if (!existsSync(exe)) { console.error('No encuentro agent-browser en ' + exe); process.exit(2); }
 
 // Corre un comando y devuelve lo que contestó, cuánto tardó y si hubo que cortarlo.
-function ab(args, limite = 35000) {
+function ab(args, limite = 35000, sesion = SESION) {
   return new Promise((listo) => {
     const inicio = Date.now();
-    const p = spawn(exe, ['--session', SESION, ...args]);
+    const p = spawn(exe, ['--session', sesion, ...args]);
     let texto = '', cortado = false;
     p.stdout.on('data', (d) => { texto += d; });
     p.stderr.on('data', (d) => { texto += d; });
@@ -197,6 +198,67 @@ const grupos = {
     anotar('página trabada para siempre: avisa page_wedged o cambia la pestaña, no se cuelga', !b.cortado && !b2.cortado, `${b.seg.toFixed(1)} s ${b.texto} // ${b2.seg.toFixed(1)} s ${b2.texto}`);
     const vuelve = await ab(['open', APP]);
     anotar('después de trabarse, open recupera la ventana', vuelve.codigo === 0, vuelve.texto);
+  },
+
+  // Las condiciones de cada personaje, contra una app con fallas puestas a propósito (turnos.mjs).
+  // Usa una segunda ventana: los scripts de inicio solo se pueden poner al abrir.
+  async personajes() {
+    const carpeta = join(aqui, '..', 'skills', 'navegador-visible', 'personajes');
+    const revisar = readFileSync(join(carpeta, 'revisar.js'), 'utf8');
+    const turnos = crearTurnos();
+    await new Promise((ok) => turnos.listen(0, '127.0.0.1', ok));
+    const URL_T = `http://127.0.0.1:${turnos.address().port}/`;
+    const otra = SESION + '-p';
+    const p = (...args) => ab(args, 35000, otra);
+    const pjs = async (codigo) => (await p('eval', codigo)).texto.replace(/^"|"$/g, '');
+    const cuantos = async () => Number(await (await fetch(URL_T + 'cuantos')).text());
+    let freno;
+    try {
+      await p('--init-script', join(carpeta, 'letra-grande.js'), '--init-script', join(carpeta, 'sin-permisos.js'), '--headed', '--no-auto-dialog', 'open', URL_T);
+      await p('set', 'device', 'Galaxy S25'); await p('open', URL_T);
+      const letra = await pjs('getComputedStyle(aviso).fontSize');
+      anotar('letra-grande.js agranda el texto al doble en un celular simulado', letra === '32px', letra);
+      const r = await pjs(revisar);
+      const debe = [/texto cortado: .*#pedir/, /se sale de la pantalla: .*#aviso/, /chico para el dedo: .*#menu/, /sin nombre: .*#menu/, /no se llega con el teclado: .*#ayuda/];
+      anotar('revisar.js encuentra las 5 fallas de esa pantalla', debe.every((d) => d.test(r)), r);
+      anotar('revisar.js no acusa a lo que está bien', (r.match(/: /g) || []).length > 0 && !/acorde|lectores|página de contacto|Sede (Norte|Centro|Sur)/.test(r), r);
+      // La página se sale de costado: ahí un click por #id cae en otro lado, y uno por @eN acierta.
+      await pjs("window.tocado = '', addEventListener('click', (e) => { tocado = e.target.id; }, true), 1");
+      await p('click', '#sede');
+      const porId = await pjs('tocado');
+      anotar('celular con la página corrida: click por #id toca otra cosa', porId !== 'sede', `tocó "${porId}"`);
+      const boton = async (texto) => '@' + ((await p('snapshot', '-i')).texto.match(new RegExp(texto + '.*?ref=(e\\d+)')) || [])[1];
+      await p('open', URL_T);
+      await pjs("window.tocado = '', addEventListener('click', (e) => { tocado = e.target.id; }, true), 1");
+      await p('click', await boton('Usar mi ubicación')); await p('wait', '800');
+      anotar('y click por @eN acierta', (await pjs('tocado')) === 'sede');
+      anotar('sin-permisos.js contesta que no (la app se queda buscando)', (await pjs('cual.textContent')) === 'Buscando tu sede…' && (await pjs("navigator.permissions.query({name:'geolocation'}).then(x => x.state)")) === 'denied');
+
+      const cdp = (await p('get', 'cdp-url')).texto;
+      const vel = "(async () => { const t = performance.now(); await fetch('cuantos'); return Math.round(performance.now() - t); })()";
+      freno = spawn(process.execPath, [join(carpeta, 'internet-lento.mjs'), cdp]);
+      await new Promise((ok) => freno.stdout.once('data', ok));
+      const lento = Number(await pjs(vel));
+      anotar('internet-lento.mjs frena 3 s cada pedido', lento > 2900 && lento < 4500, lento + ' ms');
+      await p('fill', '#nombre', 'Rosa Ñáñez de Prueba');
+      await pjs("setTimeout(() => pedir.click(), 100), setTimeout(() => pedir.click(), 900), 1");
+      await p('wait', '6000');
+      const n = await cuantos();
+      anotar('dos toques con internet lento crean dos turnos (la falla se ve)', n === 2, n + ' turnos');
+      await p('set', 'offline', 'on');
+      anotar('con internet-lento.mjs corriendo, set offline on NO corta la red', Number(await pjs(vel)) > 0);
+      await p('set', 'offline', 'off');
+      freno.kill(); await new Promise((ok) => setTimeout(ok, 500));
+      const normal = Number(await pjs(vel));
+      anotar('al pararlo vuelve la velocidad normal', normal < 500, normal + ' ms');
+      await p('set', 'offline', 'on'); await p('click', await boton('Cancelar el último')); await p('wait', '1000');
+      anotar('set offline on corta la red (la app se queda en "Cancelando…")', (await pjs('estado.textContent')) === 'Cancelando…' && (await cuantos()) === n);
+      await p('set', 'offline', 'off');
+    } finally {
+      freno?.kill();
+      await p('close');
+      turnos.close(); turnos.closeAllConnections();
+    }
   },
 };
 

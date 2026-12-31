@@ -9,7 +9,8 @@ description: >-
   web". Reemplaza al panel Browser integrado (mcp__Claude_Browser), a Claude Preview y al MCP de
   Playwright para todo lo que tenga pantalla, porque esos corren donde el usuario no mira. Una vez
   abierta la ventana, toda la tarea de UI sigue en ella hasta el final. Pide confirmación con
-  botones antes de lo irreversible. También cuando agent-browser se cuelga, no vuelve o responde
+  botones antes de lo irreversible. También para "probar con personajes" (como la usaría gente
+  distinta), y cuando agent-browser se cuelga, no vuelve o responde
   "daemon may be busy or unresponsive", "page_wedged" o "dialog is blocking the page".
 license: MIT
 ---
@@ -192,12 +193,22 @@ Cuidados:
 - **El formulario de login en sí** (escribir usuario y contraseña, el error si está mal) lo prueba
   Martín. En un pacto, ese criterio va como `[Martín]`.
 
+## Probar con personajes (cuando Martín lo pide)
+
+Usar la app como la usaría una persona concreta: Doña Rosa con la letra al 200 %, Kevin apurado, Yuli sin
+señal, Don Hernán que niega los permisos, Marina solo con el teclado. Antes de abrir la ventana leé
+[personajes.md](personajes.md), que está al lado de este archivo: tiene cómo se arma cada uno, cómo se
+juega y el reporte. No lo hagas por tu cuenta: lleva varios minutos por personaje.
+
 ## Robustez
 
 - **Cookies o "antes de continuar".** Si el `snapshot` muestra un aviso que tapa la página,
   resolvelo primero y avisá que lo hiciste.
 - **Autoplay muteado.** Si la comprobación da `paused:true` o `muted:true`, dale play o desmuteá y
   volvé a comprobar.
+- **Celular simulado.** `agent-browser set device "iPhone 15"` y después `open` (hay ocho; con otro
+  nombre, el error los lista). Ahí tocá siempre con `@eN`: si la página se corre de costado,
+  `click "#id"` toca otra cosa y responde `✓ Done` igual.
 - **Refs viejos.** Los `@eN` cambian cuando cambia la página, y después de una carga dan
   `Unknown ref`. `snapshot -i` de nuevo antes de usarlos.
 - **`fill`, `select` y `check` dicen por qué no pudieron** (`read_only`, `disabled`,

@@ -14,6 +14,7 @@ Envuelve a [`agent-browser`](https://github.com/vercel-labs/agent-browser) (el C
 | 🗣️ **Narra paso a paso** | Antes de cada acción importante, dice en una línea qué va a hacer. |
 | ✅ **Verifica** | Después de acciones cuyo éxito no es obvio (reproducir, loguear, guardar), comprueba que de verdad funcionó (`eval`/`wait`), no lo asume. |
 | 🛑 **Confirma lo irreversible** | Antes de enviar formularios, comprar, borrar o mandar mensajes, pide confirmación con botones **Sí / No** y no avanza hasta que elijas. |
+| 🎭 **Prueba con personajes** (si se lo pedís) | Usa tu app como gente distinta: alguien con la letra al 200 %, un apurado que toca dos veces, alguien sin señal, uno que niega los permisos y una que solo usa el teclado. Te deja un reporte con lo que frenó a cada uno. |
 | 🔑 **Nunca escribe contraseñas** | Para entrar como un usuario de prueba carga una sesión ya iniciada (`state load`), y para cambiar de rol carga otra. El formulario de login lo probás vos. |
 
 Por defecto **no manda imágenes al chat** (vos ves la ventana; la IA navega leyendo la página como texto). Opcionalmente puede grabar un **video** de la sesión o usar el **dashboard** de agent-browser.
@@ -39,6 +40,7 @@ npm i -g agent-browser
 | Cortar un comando a la mitad no lo cancela: agent-browser lo sigue haciendo y los siguientes hacen fila | Deja que cada comando termine solo |
 | Si la página de la app deja de responder (un script en bucle), agent-browser contesta `page_wedged` y a la segunda la cambia por una pestaña en blanco | Reabre una sola vez y, si se repite, lo reporta como posible bug de la app |
 | Si la PC está cargada y Chrome tarda más de 3 s en contestar, agent-browser abre otro en blanco y se pierde la sesión | Reabre una sola vez y pide bajar la carga, en vez de reintentar en bucle |
+| En un celular simulado, si la página se corre de costado, `click "#id"` toca otra cosa y dice que salió bien | Toca siempre con las referencias de la pantalla (`@eN`), que sí aciertan |
 | Con la ventana maximizada, `set viewport` responde `EOF … daemon may be busy` aunque el tamaño se aplica ([#1981](https://github.com/vercel-labs/agent-browser/issues/1981)) | Comprueba el tamaño con `eval` en vez de reintentar |
 
 ## 📥 Instalación
@@ -58,6 +60,8 @@ No hace falta nombrar la skill: se activa sola cuando pedís algo de navegador y
 
 > *"Buscá 'tal canción' en YouTube y reproducila, quiero verlo paso a paso."*
 
+> *"Probá mi app con personajes."*
+
 La skill abrirá una ventana real, irá narrando cada paso (abrir, buscar, escribir, click), verificará que el video esté sonando, y solo te frenará con un botón si hubiera algo irreversible.
 
 ## 🔬 ¿Cómo sé que sigue funcionando?
@@ -68,11 +72,11 @@ La skill abrirá una ventana real, irá narrando cada paso (abrir, buscar, escri
 node pruebas/probar.mjs
 ```
 
-Si dice `CAMBIO` en algún renglón, agent-browser cambió ahí y hay que revisar esa parte de la skill. También se le puede pedir solo un grupo: `node pruebas/probar.mjs dialogos fecha`.
+Si dice `CAMBIO` en algún renglón, agent-browser cambió ahí y hay que revisar esa parte de la skill. También se le puede pedir solo un grupo: `node pruebas/probar.mjs dialogos personajes`. `pruebas/turnos.mjs` es una app de mentira con fallas puestas a propósito, para comprobar que los personajes las encuentran.
 
 ## 🧩 ¿Cómo funciona por dentro?
 
-Es una skill de **Claude Code** (un `SKILL.md` con instrucciones de comportamiento). No es código que se ejecuta: es un "manual" que Claude carga y sigue, usando los comandos de `agent-browser` (`--headed open`, `snapshot -i`, `click`, `fill`, `screenshot`, `record`, etc.).
+Es una skill de **Claude Code**: un `SKILL.md` con instrucciones, más unos scripts chicos para las condiciones de los personajes. En su mayor parte es un "manual" que Claude carga y sigue, usando los comandos de `agent-browser` (`--headed open`, `snapshot -i`, `click`, `fill`, `screenshot`, `record`, etc.).
 
 ```
 navegador-visible/
@@ -81,7 +85,9 @@ navegador-visible/
 │   └── plugin.json        # manifiesto del plugin
 └── skills/
     └── navegador-visible/
-        └── SKILL.md        # la skill en sí
+        ├── SKILL.md        # la skill en sí
+        ├── personajes.md   # cómo se prueba con personajes (se lee solo cuando hace falta)
+        └── personajes/     # letra grande, sin permisos, internet lento y el revisor de pantalla
 ```
 
 ## 📄 Licencia
